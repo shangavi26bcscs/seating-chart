@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClassSeat — Interactive App Preview</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .phone-shadow {
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+    .grid-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .grid-scroll::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 999px;
+    }
+    .seat-occupied {
+      background: #F0FDFA;
+      border: 1.6px solid #14B8A6;
+      box-shadow: 0 2px 6px rgba(15, 118, 110, 0.08);
+    }
+    .seat-empty {
+      background: #FFFFFF;
+      border: 1.2px solid #CBD5E1;
+    }
+    .seat-selected {
+      background: #FFFBEB;
+      border: 2.2px solid #D97706;
+    }
+    input[type="range"].cs-slider {
+      accent-color: #1E3A8A;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen py-6 px-4 flex flex-col items-center">
+  <div class="w-full max-w-4xl flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
+    <!-- Left Info Panel -->
+    <div class="w-full max-w-sm space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold" style="background: linear-gradient(135deg,#1E3A8A,#0F766E);">
+            CS
+          </div>
+          <div>
+            <h1 class="text-base font-bold leading-tight">ClassSeat Preview</h1>
+            <p class="text-xs text-[var(--muted-foreground)]">Interactive mirror of the 4-page Flutter APK</p>
+          </div>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          Click directly inside the phone screen to test all four pages: create classrooms, assign/edit/clear seats, toggle multi-select clearing, save charts, search, and delete with confirmation.
+        </p>
+        <div class="pt-2 border-t border-[var(--border)] space-y-2">
+          <p class="text-xs font-semibold text-[var(--foreground)]">Jump to Page</p>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <button onclick="navigate('home')" class="px-3 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] text-left font-medium transition">1. Home</button>
+            <button onclick="navigate('create')" class="px-3 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] text-left font-medium transition">2. Create Room</button>
+            <button onclick="openDemoChart()" class="px-3 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] text-left font-medium transition">3. Seating Chart</button>
+            <button onclick="navigate('saved')" class="px-3 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] text-left font-medium transition">4. Saved Charts</button>
+          </div>
+        </div>
+        <div class="pt-2 border-t border-[var(--border)] flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+          <span>Sample data stored in browser</span>
+          <button onclick="resetDemo()" class="text-[var(--link)] hover:underline font-medium">Reset Demo</button>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2 text-xs">
+        <p class="font-semibold">Visual Legend</p>
+        <div class="flex items-center gap-2">
+          <span class="w-4 h-4 rounded inline-block" style="background:#F0FDFA;border:1.5px solid #14B8A6;"></span>
+          <span class="text-[var(--muted-foreground)]">Occupied Seat (Teal tint + student name)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-4 h-4 rounded inline-block" style="background:#FFFFFF;border:1.5px solid #CBD5E1;"></span>
+          <span class="text-[var(--muted-foreground)]">Empty Seat (Tap to assign student)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-4 h-4 rounded inline-block" style="background:#FFFBEB;border:2px solid #D97706;"></span>
+          <span class="text-[var(--muted-foreground)]">Selected Seat (Multi-select clear mode)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Phone Frame (Exact ClassSeat Material 3 Light Theme inside) -->
+    <div class="w-[376px] max-w-full rounded-[38px] p-2.5 phone-shadow relative" style="background:#0F172A;">
+      <div class="rounded-[30px] overflow-hidden flex flex-col relative" style="background:#F1F5F9;color:#0F172A;height:720px;">
+        <!-- Status Bar -->
+        <div class="flex items-center justify-between px-5 pt-2.5 pb-1.5 text-[11px] font-semibold shrink-0" style="background:#FFFFFF;color:#0F172A;">
+          <span>12:15</span>
+          <div class="w-20 h-4 rounded-full" style="background:#0F172A;"></div>
+          <div class="flex items-center gap-1">
+            <span>5G</span>
+            <span>100%</span>
+          </div>
+        </div>
+
+        <!-- Screen Container -->
+        <div id="screen" class="flex-1 flex flex-col min-h-0 overflow-hidden relative"></div>
+
+        <!-- Toast / SnackBar -->
+        <div id="snackbar" class="hidden absolute left-3 right-3 bottom-20 px-4 py-2.5 rounded-xl text-xs font-medium text-white shadow-lg z-30 transition-all" style="background:#0F172A;"></div>
+
+        <!-- Modal Overlay -->
+        <div id="modal" class="hidden absolute inset-0 z-40 flex items-center justify-center p-4" style="background:rgba(15,23,42,0.52);"></div>
+
+        <!-- Android Gesture Bar -->
+        <div class="h-4 flex items-center justify-center shrink-0" style="background:#FFFFFF;">
+          <div class="w-28 h-1 rounded-full" style="background:#CBD5E1;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'classseat_preview_charts_v1';
+
+    function defaultClassrooms() {
+      return [
+        {
+          id: 'demo-101',
+          name: 'Room 101 - Computer Science',
+          rows: 4,
+          columns: 4,
+          updatedAt: '30 Dec 2026, 11:55 AM',
+          seats: [
+            { seatNumber: 1, row: 0, column: 0, studentName: 'Aarav Patel' },
+            { seatNumber: 2, row: 0, column: 1, studentName: 'Priya Sharma' },
+            { seatNumber: 3, row: 0, column: 2, studentName: null },
+            { seatNumber: 4, row: 0, column: 3, studentName: 'Maya Lin' },
+            { seatNumber: 5, row: 1, column: 0, studentName: 'Rohan Verma' },
+            { seatNumber: 6, row: 1, column: 1, studentName: null },
+            { seatNumber: 7, row: 1, column: 2, studentName: 'Ananya Nair' },
+            { seatNumber: 8, row: 1, column: 3, studentName: null },
+            { seatNumber: 9, row: 2, column: 0, studentName: null },
+            { seatNumber: 10, row: 2, column: 1, studentName: 'Kabir Mehta' },
+            { seatNumber: 11, row: 2, column: 2, studentName: 'Diya Reddy' },
+            { seatNumber: 12, row: 2, column: 3, studentName: null },
+            { seatNumber: 13, row: 3, column: 0, studentName: 'Ishaan Roy' },
+            { seatNumber: 14, row: 3, column: 1, studentName: null },
+            { seatNumber: 15, row: 3, column: 2, studentName: null },
+            { seatNumber: 16, row: 3, column: 3, studentName: 'Neha Joshi' },
+          ],
+        },
+        {
+          id: 'demo-204',
+          name: 'Lab 204 - Physics',
+          rows: 3,
+          columns: 3,
+          updatedAt: '29 Dec 2026, 4:20 PM',
+          seats: [
+            { seatNumber: 1, row: 0, column: 0, studentName: 'Siddharth Rao' },
+            { seatNumber: 2, row: 0, column: 1, studentName: 'Meera Iyer' },
+            { seatNumber: 3, row: 0, column: 2, studentName: 'Arjun Das' },
+            { seatNumber: 4, row: 1, column: 0, studentName: null },
+            { seatNumber: 5, row: 1, column: 1, studentName: 'Kavya Sen' },
+            { seatNumber: 6, row: 1, column: 2, studentName: null },
+            { seatNumber: 7, row: 2, column: 0, studentName: 'Vikram Gill' },
+            { seatNumber: 8, row: 2, column: 1, studentName: null },
+            { seatNumber: 9, row: 2, column: 2, studentName: null },
+          ],
+        },
+      ];
+    }
+
+    function loadClassrooms() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const initial = defaultClassrooms();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
+          return initial;
+        }
+        return JSON.parse(raw);
+      } catch {
+        return defaultClassrooms();
+      }
+    }
+
+    function saveClassrooms(list) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    }
+
+    function formatNow() {
+      const d = new Date();
+      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      const day = String(d.getDate()).padStart(2, '0');
+      const h24 = d.getHours();
+      const period = h24 >= 12 ? 'PM' : 'AM';
+      const h12 = h24 === 0 ? 12 : (h24 > 12 ? h24 - 12 : h24);
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${day} ${months[d.getMonth()]} ${d.getFullYear()}, ${h12}:${min} ${period}`;
+    }
+
+    let state = {
+      page: 'home',
+      history: [],
+      createName: '',
+      createRows: 4,
+      createCols: 5,
+      createError: '',
+      activeChart: null,
+      isSavedRecord: false,
+      dirty: false,
+      selectionMode: false,
+      selectedSeats: new Set(),
+      searchQuery: '',
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById('snackbar');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
+    function navigate(page, pushHistory = true) {
+      if (pushHistory && state.page !== page) state.history.push(state.page);
+      state.page = page;
+      state.selectionMode = false;
+      state.selectedSeats.clear();
+      closeModal();
+      render();
+    }
+
+    function goBack() {
+      if (state.page === 'chart' && state.dirty) {
+        openUnsavedModal();
+        return;
+      }
+      const prev = state.history.pop() || 'home';
+      state.page = prev;
+      state.selectionMode = false;
+      state.selectedSeats.clear();
+      render();
+    }
+
+    function openDemoChart() {
+      const list = loadClassrooms();
+      if (list.length > 0) {
+        openClassroom(list[0].id);
+      } else {
+        navigate('create');
+      }
+    }
+
+    function openClassroom(id) {
+      const room = loadClassrooms().find(c => c.id === id);
+      if (!room) return;
+      state.activeChart = JSON.parse(JSON.stringify(room));
+      state.isSavedRecord = true;
+      state.dirty = false;
+      navigate('chart');
+    }
+
+    function generateChart() {
+      const name = state.createName.trim();
+      if (!name) {
+        state.createError = 'Please enter a classroom name.';
+        render();
+        return;
+      }
+      state.createError = '';
+      const seats = [];
+      let n = 1;
+      for (let r = 0; r < state.createRows; r++) {
+        for (let c = 0; c < state.createCols; c++) {
+          seats.push({ seatNumber: n++, row: r, column: c, studentName: null });
+        }
+      }
+      state.activeChart = {
+        id: 'room-' + Date.now(),
+        name,
+        rows: state.createRows,
+        columns: state.createCols,
+        updatedAt: formatNow(),
+        seats,
+      };
+      state.isSavedRecord = false;
+      state.dirty = true;
+      navigate('chart');
+    }
+
+    function saveActiveChart() {
+      const chart = state.activeChart;
+      if (!chart) return;
+      const list = loadClassrooms();
+      const wasExisting = state.isSavedRecord;
+      chart.updatedAt = formatNow();
+      const idx = list.findIndex(c => c.id === chart.id);
+      if (idx >= 0) list[idx] = JSON.parse(JSON.stringify(chart));
+      else list.unshift(JSON.parse(JSON.stringify(chart)));
+      saveClassrooms(list);
+      state.isSavedRecord = true;
+      state.dirty = false;
+      render();
+      showToast(wasExisting ? `Updated "${chart.name}" offline.` : `Saved "${chart.name}" offline.`);
+    }
+
+    function toggleSeatSelect(num) {
+      if (state.selectedSeats.has(num)) state.selectedSeats.delete(num);
+      else state.selectedSeats.add(num);
+      render();
+    }
+
+    function selectAllOccupied() {
+      state.selectedSeats.clear();
+      state.activeChart.seats.forEach(s => {
+        if (s.studentName) state.selectedSeats.add(s.seatNumber);
+      });
+      render();
+    }
+
+    function openClearSelectedModal() {
+      const count = state.activeChart.seats.filter(s => state.selectedSeats.has(s.seatNumber) && s.studentName).length;
+      if (count === 0) {
+        showToast('Selected seats are already empty.');
+        return;
+      }
+      const modal = document.getElementById('modal');
+      modal.innerHTML = `
+        <div class="w-full rounded-2xl p-5 shadow-xl" style="background:#FFFFFF;color:#0F172A;">
+          <h3 class="text-base font-bold">Clear Selected Seats?</h3>
+          <p class="text-xs mt-2" style="color:#475569;">Remove student names from ${count} selected ${count === 1 ? 'seat' : 'seats'}?</p>
+          <div class="flex justify-end gap-2 mt-5">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold" style="color:#1E3A8A;">Cancel</button>
+            <button onclick="confirmClearSelected(${count})" class="px-4 py-2 rounded-xl text-xs font-semibold text-white" style="background:#DC2626;">Clear</button>
+          </div>
+        </div>`;
+      modal.classList.remove('hidden');
+    }
+
+    function confirmClearSelected(count) {
+      state.activeChart.seats.forEach(s => {
+        if (state.selectedSeats.has(s.seatNumber)) s.studentName = null;
+      });
+      state.selectedSeats.clear();
+      state.selectionMode = false;
+      state.dirty = true;
+      closeModal();
+      render();
+      showToast(`Cleared ${count} ${count === 1 ? 'seat' : 'seats'}.`);
+    }
+
+    function openSeatModal(num) {
+      if (state.selectionMode) {
+        toggleSeatSelect(num);
+        return;
+      }
+      const seat = state.activeChart.seats.find(s => s.seatNumber === num);
+      if (!seat) return;
+      const occupied = Boolean(seat.studentName);
+      const modal = document.getElementById('modal');
+      modal.innerHTML = `
+        <div class="w-full rounded-2xl p-5 shadow-xl" style="background:#FFFFFF;color:#0F172A;">
+          <div class="flex items-center gap-3 mb-3">
+            <div class="w-9 h-9 rounded-lg flex items-center justify-center font-extrabold text-sm" style="background:${occupied ? '#F0FDFA' : '#E0E7FF'};color:${occupied ? '#0F766E' : '#1E3A8A'};border:1.2px solid ${occupied ? '#14B8A6' : '#1E3A8A'};">${seat.seatNumber}</div>
+            <div>
+              <h3 class="text-base font-bold leading-tight">${occupied ? 'Edit Seat' : 'Assign Student'}</h3>
+              <p class="text-[11px]" style="color:#475569;">Row ${seat.row + 1}, Column ${seat.column + 1}</p>
+            </div>
+          </div>
+          <label class="block text-[11px] font-semibold mb-1" style="color:#475569;">Student Name</label>
+          <input id="seatInput" type="text" maxlength="40" value="${seat.studentName ? seat.studentName.replace(/"/g, '&quot;') : ''}" placeholder="e.g., Priya Sharma" class="w-full px-3 py-2.5 rounded-xl text-sm outline-none" style="border:1.5px solid #1E3A8A;background:#FFFFFF;color:#0F172A;" />
+          <p id="seatErr" class="hidden text-[11px] mt-1 font-medium" style="color:#DC2626;">Please enter a student name or tap Clear.</p>
+          ${occupied ? `<button onclick="clearSingleSeat(${seat.seatNumber})" class="mt-3 text-xs font-semibold flex items-center gap-1" style="color:#DC2626;">✕ Clear Student from Seat</button>` : ''}
+          <div class="flex justify-end gap-2 mt-5">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold" style="color:#1E3A8A;">Cancel</button>
+            <button onclick="saveSingleSeat(${seat.seatNumber})" class="px-5 py-2 rounded-xl text-xs font-semibold text-white" style="background:#1E3A8A;">${occupied ? 'Update' : 'Assign'}</button>
+          </div>
+        </div>`;
+      modal.classList.remove('hidden');
+      const input = document.getElementById('seatInput');
+      input.focus();
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') saveSingleSeat(num);
+      });
+    }
+
+    function saveSingleSeat(num) {
+      const val = document.getElementById('seatInput').value.trim();
+      if (!val) {
+        document.getElementById('seatErr').classList.remove('hidden');
+        return;
+      }
+      const seat = state.activeChart.seats.find(s => s.seatNumber === num);
+      seat.studentName = val;
+      state.dirty = true;
+      closeModal();
+      render();
+      showToast(`Seat ${num} assigned to ${val}.`);
+    }
+
+    function clearSingleSeat(num) {
+      const seat = state.activeChart.seats.find(s => s.seatNumber === num);
+      seat.studentName = null;
+      state.dirty = true;
+      closeModal();
+      render();
+      showToast(`Cleared Seat ${num}.`);
+    }
+
+    function openUnsavedModal() {
+      const modal = document.getElementById('modal');
+      modal.innerHTML = `
+        <div class="w-full rounded-2xl p-5 shadow-xl" style="background:#FFFFFF;color:#0F172A;">
+          <h3 class="text-base font-bold">Unsaved Changes</h3>
+          <p class="text-xs mt-2" style="color:#475569;">Save "${state.activeChart.name}" offline before leaving?</p>
+          <div class="flex justify-end gap-2 mt-5 flex-wrap">
+            <button onclick="discardAndExit()" class="px-3 py-2 rounded-xl text-xs font-semibold" style="color:#DC2626;">Discard</button>
+            <button onclick="closeModal()" class="px-3 py-2 rounded-xl text-xs font-semibold" style="color:#1E3A8A;">Stay</button>
+            <button onclick="saveAndExit()" class="px-4 py-2 rounded-xl text-xs font-semibold text-white" style="background:#1E3A8A;">Save & Exit</button>
+          </div>
+        </div>`;
+      modal.classList.remove('hidden');
+    }
+
+    function discardAndExit() {
+      state.dirty = false;
+      closeModal();
+      goBack();
+    }
+
+    function saveAndExit() {
+      saveActiveChart();
+      closeModal();
+      goBack();
+    }
+
+    function confirmDeleteModal(id) {
+      const room = loadClassrooms().find(c => c.id === id);
+      if (!room) return;
+      const modal = document.getElementById('modal');
+      modal.innerHTML = `
+        <div class="w-full rounded-2xl p-5 shadow-xl" style="background:#FFFFFF;color:#0F172A;">
+          <h3 class="text-base font-bold" style="color:#DC2626;">Delete Classroom?</h3>
+          <p class="text-xs mt-2" style="color:#475569;">Are you sure you want to permanently delete "${room.name}" and all its assigned seats? This action cannot be undone.</p>
+          <div class="flex justify-end gap-2 mt-5">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold" style="color:#1E3A8A;">Cancel</button>
+            <button onclick="doDelete('${room.id}')" class="px-4 py-2 rounded-xl text-xs font-semibold text-white" style="background:#DC2626;">Delete</button>
+          </div>
+        </div>`;
+      modal.classList.remove('hidden');
+    }
+
+    function doDelete(id) {
+      const list = loadClassrooms();
+      const target = list.find(c => c.id === id);
+      saveClassrooms(list.filter(c => c.id !== id));
+      closeModal();
+      render();
+      if (target) showToast(`Deleted "${target.name}".`);
+    }
+
+    function closeModal() {
+      document.getElementById('modal').classList.add('hidden');
+    }
+
+    function resetDemo() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultClassrooms()));
+      state.page = 'home';
+      state.history = [];
+      state.dirty = false;
+      render();
+      showToast('Demo data restored.');
+    }
+
+    function esc(str) {
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function renderHome() {
+      const rooms = loadClassrooms();
+      const totalSeats = rooms.reduce((a, r) => a + r.seats.length, 0);
+      const occupied = rooms.reduce((a, r) => a + r.seats.filter(s => s.studentName).length, 0);
+      const recent = rooms[0];
+
+      return `
+        <div class="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-4">
+          <div class="rounded-3xl p-5 text-white" style="background:linear-gradient(135deg,#1E3A8A,#0F766E);box-shadow:0 10px 24px rgba(30,58,138,0.22);">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-xl font-bold" style="background:rgba(255,255,255,0.18);">🪑</div>
+              <div>
+                <div class="text-2xl font-extrabold tracking-tight leading-none">ClassSeat</div>
+                <div class="text-xs mt-1" style="color:#E2E8F0;">Classroom Seating Chart Manager</div>
+              </div>
+            </div>
+            <p class="text-xs mt-4 leading-relaxed" style="color:#F1F5F9;">
+              Create structured classroom grids, assign or update student seats, and save every layout offline on your device.
+            </p>
+            <div class="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full text-[11px] font-semibold" style="background:rgba(255,255,255,0.16);">
+              <span>✓</span> Offline storage enabled
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="rounded-2xl p-3 text-center" style="background:#FFFFFF;border:1px solid #E2E8F0;">
+              <div class="text-lg font-extrabold" style="color:#1E3A8A;">${rooms.length}</div>
+              <div class="text-[11px] font-medium" style="color:#475569;">Saved Charts</div>
+            </div>
+            <div class="rounded-2xl p-3 text-center" style="background:#FFFFFF;border:1px solid #E2E8F0;">
+              <div class="text-lg font-extrabold" style="color:#0F766E;">${occupied}</div>
+              <div class="text-[11px] font-medium" style="color:#475569;">Occupied</div>
+            </div>
+            <div class="rounded-2xl p-3 text-center" style="background:#FFFFFF;border:1px solid #E2E8F0;">
+              <div class="text-lg font-extrabold" style="color:#475569;">${totalSeats}</div>
+              <div class="text-[11px] font-medium" style="color:#475569;">Total Seats</div>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            <div class="text-sm font-bold">Quick Actions</div>
+            <button onclick="navigate('create')" class="w-full py-3.5 rounded-2xl text-sm font-semibold text-white flex items-center justify-center gap-2 transition active:scale-[0.99]" style="background:#1E3A8A;">
+              <span>＋</span> Create New Classroom
+            </button>
+            <button onclick="navigate('saved')" class="w-full py-3 rounded-2xl text-sm font-semibold flex items-center justify-center gap-2 transition active:scale-[0.99]" style="background:#FFFFFF;color:#1E3A8A;border:1.5px solid #1E3A8A;">
+              <span>📑</span> ${rooms.length ? `View Saved Charts (${rooms.length})` : 'View Saved Charts'}
+            </button>
+          </div>
+
+          ${recent ? `
+          <div class="space-y-2">
+            <div class="text-sm font-bold">Recently Updated</div>
+            <button onclick="openClassroom('${recent.id}')" class="w-full text-left rounded-2xl p-3.5 flex items-center gap-3 transition" style="background:#FFFFFF;border:1px solid #E2E8F0;">
+              <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#F0FDFA;border:1px solid #14B8A6;color:#0F766E;">🏫</div>
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-bold truncate">${esc(recent.name)}</div>
+                <div class="text-[11.5px]" style="color:#475569;">${recent.rows}×${recent.columns} • ${recent.seats.filter(s=>s.studentName).length}/${recent.seats.length} occupied</div>
+                <div class="text-[10.5px]" style="color:#64748B;">Updated ${esc(recent.updatedAt)}</div>
+              </div>
+              <span style="color:#94A3B8;">›</span>
+            </button>
+          </div>` : ''}
+
+          <div class="rounded-2xl p-3.5 space-y-2" style="background:#F8FAFC;border:1px solid #E2E8F0;">
+            <div class="text-xs font-bold">How ClassSeat Works</div>
+            <div class="flex items-center gap-2 text-[11.5px]" style="color:#475569;"><span class="w-5 h-5 rounded-full flex items-center justify-center font-bold shrink-0" style="background:#E0E7FF;color:#1E3A8A;">1</span>Enter a classroom name and pick rows & columns.</div>
+            <div class="flex items-center gap-2 text-[11.5px]" style="color:#475569;"><span class="w-5 h-5 rounded-full flex items-center justify-center font-bold shrink-0" style="background:#E0E7FF;color:#1E3A8A;">2</span>Tap any seat to assign, edit, or clear students.</div>
+            <div class="flex items-center gap-2 text-[11.5px]" style="color:#475569;"><span class="w-5 h-5 rounded-full flex items-center justify-center font-bold shrink-0" style="background:#E0E7FF;color:#1E3A8A;">3</span>Save arrangements offline and reopen anytime.</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCreate() {
+      const total = state.createRows * state.createCols;
+      let previewRows = '';
+      for (let r = 0; r < state.createRows; r++) {
+        let cells = '';
+        for (let c = 0; c < state.createCols; c++) {
+          const n = r * state.createCols + c + 1;
+          cells += `<div class="w-7 h-6 rounded-md flex items-center justify-center text-[10px] font-bold shrink-0" style="background:#F1F5F9;border:1px solid #CBD5E1;color:#475569;">${n}</div>`;
+        }
+        previewRows += `<div class="flex gap-1.5">${cells}</div>`;
+      }
+
+      return `
+        <div class="flex items-center gap-2 px-3 py-2.5 shrink-0" style="background:#FFFFFF;border-bottom:1px solid #E2E8F0;">
+          <button onclick="goBack()" class="w-9 h-9 rounded-full flex items-center justify-center text-lg hover:bg-slate-100">←</button>
+          <div class="text-base font-bold">Create Classroom</div>
+        </div>
+        <div class="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
+          <div>
+            <div class="text-xs font-bold mb-1.5">Classroom Details</div>
+            <input id="roomNameInput" type="text" maxlength="60" value="${esc(state.createName)}" oninput="state.createName=this.value;state.createError='';" placeholder="e.g., Room 101 - Computer Science" class="w-full px-3.5 py-2.5 rounded-xl text-sm outline-none" style="background:#FFFFFF;border:1.2px solid ${state.createError ? '#DC2626' : '#CBD5E1'};" />
+            ${state.createError ? `<p class="text-[11px] mt-1 font-medium" style="color:#DC2626;">${state.createError}</p>` : ''}
+          </div>
+
+          <div class="rounded-2xl p-3.5 space-y-2" style="background:#FFFFFF;border:1px solid #E2E8F0;">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-sm font-bold">Rows</div>
+                <div class="text-[11px]" style="color:#64748B;">Horizontal seat lines</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="state.createRows=Math.max(1,state.createRows-1);render()" class="w-8 h-8 rounded-full font-bold" style="border:1.2px solid #1E3A8A;color:#1E3A8A;">−</button>
+                <span class="w-6 text-center font-extrabold text-base" style="color:#1E3A8A;">${state.createRows}</span>
+                <button onclick="state.createRows=Math.min(12,state.createRows+1);render()" class="w-8 h-8 rounded-full font-bold" style="border:1.2px solid #1E3A8A;color:#1E3A8A;">+</button>
+              </div>
+            </div>
+            <input type="range" min="1" max="12" value="${state.createRows}" oninput="state.createRows=Number(this.value);render()" class="w-full cs-slider" />
+          </div>
+
+          <div class="rounded-2xl p-3.5 space-y-2" style="background:#FFFFFF;border:1px solid #E2E8F0;">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-sm font-bold">Columns</div>
+                <div class="text-[11px]" style="color:#64748B;">Seats per row</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="state.createCols=Math.max(1,state.createCols-1);render()" class="w-8 h-8 rounded-full font-bold" style="border:1.2px solid #1E3A8A;color:#1E3A8A;">−</button>
+                <span class="w-6 text-center font-extrabold text-base" style="color:#1E3A8A;">${state.createCols}</span>
+                <button onclick="state.createCols=Math.min(12,state.createCols+1);render()" class="w-8 h-8 rounded-full font-bold" style="border:1.2px solid #1E3A8A;color:#1E3A8A;">+</button>
+              </div>
+            </div>
+            <input type="range" min="1" max="12" value="${state.createCols}" oninput="state.createCols=Number(this.value);render()" class="w-full cs-slider" />
+          </div>
+
+          <div class="rounded-2xl p-3.5 space-y-2.5" style="background:#FFFFFF;border:1px solid #E2E8F0;">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-bold">Live Grid Preview</div>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background:#E0E7FF;color:#1E3A8A;">${total} seats</span>
+            </div>
+            <div class="flex justify-center">
+              <div class="px-3 py-1 rounded-md text-[9px] font-bold tracking-wider" style="background:#E2E8F0;color:#475569;">FRONT / TEACHER DESK</div>
+            </div>
+            <div class="overflow-x-auto grid-scroll pb-1">
+              <div class="space-y-1.5 inline-block">${previewRows}</div>
+            </div>
+          </div>
+        </div>
+        <div class="px-4 py-3 shrink-0" style="background:#FFFFFF;border-top:1px solid #E2E8F0;">
+          <div class="text-[11px] text-center mb-2" style="color:#475569;">${state.createRows} rows × ${state.createCols} columns = ${total} numbered seats</div>
+          <button onclick="generateChart()" class="w-full py-3 rounded-2xl text-sm font-semibold text-white" style="background:#1E3A8A;">Generate Seating Chart</button>
+        </div>
+      `;
+    }
+
+    function renderChart() {
+      const c = state.activeChart;
+      if (!c) return renderHome();
+      const occupied = c.seats.filter(s => s.studentName).length;
+      const total = c.seats.length;
+      const empty = total - occupied;
+
+      let colHeaders = '';
+      for (let col = 0; col < c.columns; col++) {
+        colHeaders += `<div class="w-[90px] text-center text-[10px] font-bold shrink-0" style="color:#64748B;">COL ${col + 1}</div>`;
+      }
+
+      let gridRows = '';
+      for (let r = 0; r < c.rows; r++) {
+        let cells = '';
+        for (let col = 0; col < c.columns; col++) {
+          const seat = c.seats[r * c.columns + col];
+          const isSel = state.selectedSeats.has(seat.seatNumber);
+          const isOcc = Boolean(seat.studentName);
+          const cls = isSel ? 'seat-selected' : (isOcc ? 'seat-occupied' : 'seat-empty');
+          cells += `
+            <button onclick="openSeatModal(${seat.seatNumber})" class="${cls} w-[90px] h-[78px] rounded-xl p-2 flex flex-col justify-between text-left shrink-0 transition active:scale-95">
+              <div class="flex items-center justify-between w-full">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold text-white" style="background:${isSel ? '#D97706' : (isOcc ? '#0F766E' : '#CBD5E1')};color:${(isSel || isOcc) ? '#FFFFFF' : '#475569'};">${seat.seatNumber}</span>
+                ${state.selectionMode
+                  ? `<span class="text-xs font-bold" style="color:${isSel ? '#D97706' : '#94A3B8'};">${isSel ? '☑' : '☐'}</span>`
+                  : `<span class="text-[9.5px] font-semibold" style="color:${isOcc ? '#0F766E' : '#64748B'};">R${r+1}C${col+1}</span>`
+                }
+              </div>
+              ${isOcc
+                ? `<div class="text-[11px] font-bold leading-tight line-clamp-2" style="color:#0F524C;">${esc(seat.studentName)}</div>`
+                : `<div class="w-full text-center pb-1"><div class="text-sm leading-none" style="color:#94A3B8;">＋</div><div class="text-[10px]" style="color:#64748B;">Empty</div></div>`
+              }
+            </button>`;
+        }
+        gridRows += `
+          <div class="flex items-center gap-2">
+            <div class="w-6 text-[10.5px] font-bold shrink-0" style="color:#64748B;">R${r + 1}</div>
+            <div class="flex gap-2">${cells}</div>
+          </div>`;
+      }
+
+      const deskWidth = c.columns * 90 + (c.columns - 1) * 8;
+
+      return `
+        <div class="flex items-center gap-2 px-2 py-2 shrink-0" style="background:#FFFFFF;border-bottom:1px solid #E2E8F0;">
+          <button onclick="goBack()" class="w-9 h-9 rounded-full flex items-center justify-center text-lg hover:bg-slate-100">←</button>
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-bold truncate">${esc(c.name)}</div>
+            <div class="text-[11px]" style="color:#475569;">${c.rows} rows × ${c.columns} columns</div>
+          </div>
+          <button onclick="state.selectionMode=!state.selectionMode;state.selectedSeats.clear();render()" title="Select seats to clear" class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold" style="color:${state.selectionMode ? '#D97706' : '#0F172A'};">
+            ${state.selectionMode ? '✕' : '☑'}
+          </button>
+          <button onclick="saveActiveChart()" title="Save arrangement" class="w-9 h-9 rounded-full flex items-center justify-center text-sm relative">
+            <span>💾</span>
+            ${state.dirty ? `<span class="w-2.5 h-2.5 rounded-full absolute top-1.5 right-1.5" style="background:#D97706;"></span>` : ''}
+          </button>
+        </div>
+
+        <div class="px-3.5 py-2.5 shrink-0 space-y-2" style="background:#FFFFFF;border-bottom:1px solid #E2E8F0;">
+          <div class="grid grid-cols-3 gap-2">
+            <div class="rounded-lg py-1.5 text-center text-[11.5px] font-bold" style="background:#F0FDFA;color:#0F766E;">${occupied} Occupied</div>
+            <div class="rounded-lg py-1.5 text-center text-[11.5px] font-bold" style="background:#F1F5F9;color:#475569;">${empty} Empty</div>
+            <div class="rounded-lg py-1.5 text-center text-[11.5px] font-bold" style="background:#E0E7FF;color:#1E3A8A;">${total} Total</div>
+          </div>
+          <div class="flex items-center justify-between text-[11px]" style="color:#475569;">
+            <div class="flex items-center gap-3">
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm inline-block" style="background:#F0FDFA;border:1.5px solid #14B8A6;"></span>Occupied</span>
+              <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm inline-block" style="background:#FFFFFF;border:1.5px solid #CBD5E1;"></span>Empty</span>
+            </div>
+            <span style="color:#64748B;">${state.selectionMode ? 'Tap seats to select' : 'Tap a seat to edit'}</span>
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-auto grid-scroll p-3.5">
+          <div class="inline-block space-y-2.5">
+            <div class="ml-8 py-2 rounded-xl text-center text-[10.5px] font-bold tracking-wider text-white" style="background:#1E3A8A;width:${Math.max(deskWidth, 180)}px;">
+              🎓 TEACHER'S DESK • FRONT
+            </div>
+            <div class="ml-8 flex gap-2">${colHeaders}</div>
+            <div class="space-y-2">${gridRows}</div>
+          </div>
+        </div>
+
+        <div class="px-4 py-3 shrink-0" style="background:#FFFFFF;border-top:1px solid #E2E8F0;">
+          ${state.selectionMode ? `
+            <div class="flex items-center justify-between">
+              <button onclick="selectAllOccupied()" class="text-xs font-semibold" style="color:#1E3A8A;">Select Occupied</button>
+              <button onclick="openClearSelectedModal()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-white" style="background:${state.selectedSeats.size ? '#DC2626' : '#CBD5E1'};">Clear (${state.selectedSeats.size})</button>
+            </div>
+          ` : `
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold" style="color:${state.dirty ? '#D97706' : '#0F766E'};">${state.dirty ? 'Unsaved changes' : 'Saved offline'}</div>
+                <div class="text-[11px]" style="color:#475569;">${occupied} of ${total} assigned</div>
+              </div>
+              <button onclick="saveActiveChart()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-white" style="background:#1E3A8A;">${state.isSavedRecord ? 'Update Chart' : 'Save Arrangement'}</button>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderSaved() {
+      const all = loadClassrooms();
+      const q = state.searchQuery.toLowerCase();
+      const filtered = q ? all.filter(c => c.name.toLowerCase().includes(q)) : all;
+
+      return `
+        <div class="flex items-center gap-2 px-3 py-2.5 shrink-0" style="background:#FFFFFF;border-bottom:1px solid #E2E8F0;">
+          <button onclick="goBack()" class="w-9 h-9 rounded-full flex items-center justify-center text-lg hover:bg-slate-100">←</button>
+          <div class="text-base font-bold">Saved Charts</div>
+        </div>
+        ${all.length === 0 ? `
+          <div class="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
+            <div class="w-16 h-16 rounded-full flex items-center justify-center text-2xl" style="background:#E0E7FF;">🪑</div>
+            <div class="text-base font-bold">No Saved Classrooms Yet</div>
+            <p class="text-xs" style="color:#475569;">Create your first classroom seating chart and save it offline to view or update it here anytime.</p>
+            <button onclick="navigate('create')" class="px-5 py-2.5 rounded-2xl text-xs font-semibold text-white" style="background:#1E3A8A;">Create Classroom</button>
+          </div>
+        ` : `
+          <div class="px-3.5 pt-3 pb-1.5 shrink-0">
+            <input type="text" value="${esc(state.searchQuery)}" oninput="state.searchQuery=this.value;render()" placeholder="Search saved classrooms..." class="w-full px-3.5 py-2 rounded-xl text-xs outline-none" style="background:#FFFFFF;border:1px solid #CBD5E1;" />
+          </div>
+          <div class="flex-1 overflow-y-auto px-3.5 py-2 pb-16 space-y-3">
+            ${filtered.length === 0
+              ? `<div class="text-center text-xs py-10" style="color:#64748B;">No classrooms match "${esc(state.searchQuery)}".</div>`
+              : filtered.map(c => {
+                  const occ = c.seats.filter(s => s.studentName).length;
+                  const tot = c.seats.length;
+                  const pct = tot ? Math.round((occ / tot) * 100) : 0;
+                  return `
+                    <div class="rounded-2xl p-3.5 space-y-2.5" style="background:#FFFFFF;border:1px solid #E2E8F0;">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:#E0E7FF;color:#1E3A8A;">▦</div>
+                          <div class="min-w-0">
+                            <div class="text-sm font-bold truncate">${esc(c.name)}</div>
+                            <div class="text-[11px]" style="color:#475569;">${c.rows} rows × ${c.columns} cols • ${tot} seats</div>
+                          </div>
+                        </div>
+                        <button onclick="confirmDeleteModal('${c.id}')" title="Delete classroom" class="w-8 h-8 rounded-full flex items-center justify-center text-sm" style="color:#DC2626;">🗑</button>
+                      </div>
+                      <div class="h-1.5 rounded-full overflow-hidden" style="background:#E2E8F0;">
+                        <div class="h-full rounded-full" style="width:${pct}%;background:#0F766E;"></div>
+                      </div>
+                      <div class="flex items-center justify-between text-[10.5px]">
+                        <span class="font-semibold" style="color:#475569;">${occ} occupied • ${tot - occ} empty (${pct}%)</span>
+                        <span style="color:#64748B;">${esc(c.updatedAt)}</span>
+                      </div>
+                      <button onclick="openClassroom('${c.id}')" class="w-full py-2 rounded-xl text-xs font-semibold" style="color:#1E3A8A;border:1.3px solid #1E3A8A;">Open & Edit Chart</button>
+                    </div>`;
+                }).join('')}
+          </div>
+          <button onclick="navigate('create')" class="absolute right-4 bottom-8 px-4 py-2.5 rounded-2xl text-xs font-bold text-white shadow-lg" style="background:#1E3A8A;">＋ New Chart</button>
+        `}
+      `;
+    }
+
+    function render() {
+      const screen = document.getElementById('screen');
+      if (state.page === 'home') screen.innerHTML = renderHome();
+      else if (state.page === 'create') screen.innerHTML = renderCreate();
+      else if (state.page === 'chart') screen.innerHTML = renderChart();
+      else if (state.page === 'saved') screen.innerHTML = renderSaved();
+    }
+
+    render();
+  </script>
+</body>
+</html>
